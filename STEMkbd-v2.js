@@ -5600,6 +5600,119 @@ MoodleStemKeyboard.prototype.getDefaultUnits = function () {
             he: "קילוגרם",
             ar: "كيلوغرام"
         },
+
+        /*
+         * Force and pressure (2026-12-22): shown only when unitCategories lists "pressure" (see
+         * isUnitCategoryEnabled), so questions made before see the same panel. scale = in pascal (N for force).
+         * Middle school science uses N/m², N/cm² and Pa; weather maps hPa; atm, mmHg and bar for air / tyres / diving.
+         */
+        {
+            value: "N",
+            scale: 1,
+            category: "pressure",
+            group: "force",
+            symbol: "N",
+            latex: "\\mathrm{N}",
+            en: "newton",
+            he: "ניוטון",
+            ar: "نيوتن"
+        },
+
+        {
+            value: "Pa",
+            scale: 1,
+            category: "pressure",
+            group: "pressure",
+            symbol: "Pa",
+            latex: "\\mathrm{Pa}",
+            en: "pascal",
+            he: "פסקל",
+            ar: "باسكال"
+        },
+
+        {
+            value: "hPa",
+            scale: 100,
+            category: "pressure",
+            group: "pressure",
+            symbol: "hPa",
+            latex: "\\mathrm{hPa}",
+            en: "hectopascal",
+            he: "הקטופסקל",
+            ar: "هكتوباسكال"
+        },
+
+        {
+            value: "kPa",
+            scale: 1000,
+            category: "pressure",
+            group: "pressure",
+            symbol: "kPa",
+            latex: "\\mathrm{kPa}",
+            en: "kilopascal",
+            he: "קילופסקל",
+            ar: "كيلوباسكال"
+        },
+
+        {
+            value: "N/m^2",
+            scale: 1,
+            category: "pressure",
+            group: "pressure",
+            symbol: "N/m²",
+            latex: "\\frac{\\mathrm{N}}{\\mathrm{m^2}}",
+            en: "newton per square meter",
+            he: "ניוטון למטר רבוע",
+            ar: "نيوتن لكل متر مربع"
+        },
+
+        {
+            value: "N/cm^2",
+            scale: 10000,
+            category: "pressure",
+            group: "pressure",
+            symbol: "N/cm²",
+            latex: "\\frac{\\mathrm{N}}{\\mathrm{cm^2}}",
+            en: "newton per square centimeter",
+            he: "ניוטון לסנטימטר רבוע",
+            ar: "نيوتن لكل سنتيمتر مربع"
+        },
+
+        {
+            value: "atm",
+            scale: 101325,
+            category: "pressure",
+            group: "pressure",
+            symbol: "atm",
+            latex: "\\mathrm{atm}",
+            en: "atmosphere",
+            he: "אטמוספרה",
+            ar: "ضغط جوي"
+        },
+
+        {
+            value: "mmHg",
+            scale: 133.322,
+            category: "pressure",
+            group: "pressure",
+            symbol: "mmHg",
+            latex: "\\mathrm{mmHg}",
+            en: "millimeter of mercury",
+            he: "מילימטר כספית",
+            ar: "مليمتر زئبق"
+        },
+
+        {
+            value: "bar",
+            scale: 100000,
+            category: "pressure",
+            group: "pressure",
+            symbol: "bar",
+            latex: "\\mathrm{bar}",
+            en: "bar",
+            he: "בר",
+            ar: "بار"
+        },
         {
             value: "°",
             scale: 1,
@@ -5666,8 +5779,12 @@ MoodleStemKeyboard.prototype.getUnitName = function (unit) {
 MoodleStemKeyboard.prototype.isUnitCategoryEnabled = function (category) {
     let i;
 
+    /*
+     * With no unitCategories every category shows, except the ones added after questions were live ("pressure"):
+     * those show only when unitCategories names them.
+     */
     if (!this.unitCategories) {
-        return true;
+        return category !== "pressure";
     }
 
     for (
@@ -5709,6 +5826,11 @@ MoodleStemKeyboard.prototype.getUnitCategoryName = function (category) {
             en: "Mathematical",
             he: "מתמטיות",
             ar: "رياضية"
+        },
+        pressure: {
+            en: "Force and pressure",
+            he: "כוח ולחץ",
+            ar: "القوة والضغط"
         }
     };
 
@@ -5762,6 +5884,18 @@ MoodleStemKeyboard.prototype.getUnitGroupName = function (group) {
             en: "Mass",
             he: "מסה",
             ar: "الكتلة"
+        },
+
+        force: {
+            en: "Force",
+            he: "כוח",
+            ar: "القوة"
+        },
+
+        pressure: {
+            en: "Pressure",
+            he: "לחץ",
+            ar: "الضغط"
         }
     };
 
@@ -5959,7 +6093,8 @@ MoodleStemKeyboard.prototype.showUnits = function () {
         "math",
         "measurements",
         "motion",
-        "mass"
+        "mass",
+        "pressure"
     ];
 
     for ( categoryIndex = 0; categoryIndex < categories.length; categoryIndex++ ) {

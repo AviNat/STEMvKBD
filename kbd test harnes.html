@@ -19,6 +19,10 @@ window.MathJax = {
 
 <h2>MoodleStemExpression test harness</h2>
 
+<p>
+    <label><input type="checkbox" id="pressureUnits"> Force and pressure units (unitCategories "pressure" - off by default)</label>
+</p>
+
 <table cellpadding="0" cellspacing="0" style="direction:ltr;">
 <tr>
 <td style="vertical-align:top;padding-right:16px;">
@@ -85,6 +89,22 @@ function setParamTest(expression, unit, scale) {
     displayAnalysis("keyboardAnalysis", expression);
 }
 
+/*
+ * Force and pressure units (2026-12-22): on only when unitCategories names "pressure". The checkbox reloads the page
+ * with ?pressure=1 - the library has no destroy, and a second keyboard would also take the computer's keys.
+ */
+let withPressure = /[?&]pressure=1\b/.test(location.search);
+let unitCategories = ["math", "measurements", "motion", "mass"];
+
+if (withPressure) {
+    unitCategories.push("pressure");
+}
+
+document.getElementById("pressureUnits").checked = withPressure;
+document.getElementById("pressureUnits").onchange = function () {
+    location.search = this.checked ? "?pressure=1" : "";
+};
+
 keyboard = new window.MoodleStemKeyboard({
     divId: "keyboardHost",
     // displayId: "answerArea",
@@ -97,7 +117,7 @@ keyboard = new window.MoodleStemKeyboard({
     allowSubscript: true,
     maxEquals: 2,
     withUnits: true,
-    unitCategories: ["math", "measurements", "motion", "mass"],
+    unitCategories: unitCategories,
     //unitsKeyLabel : '[x]',
     showUnitNames: true,
     showGroupHeadings: false,
