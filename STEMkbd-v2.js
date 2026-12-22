@@ -3966,10 +3966,23 @@ MoodleStemKeyboard.prototype.setValueFromMoodle = function (data) {
                     ? data.unit
                     : "";
 
-            this.unitScale = typeof data.scale ===
-                    "number"
-                    ? data.scale
-                    : 1;
+            /*
+             * The scale (2026-12-22): Moodle keeps field values as text, so a saved scale comes back as "0.01".
+             * Only a number was taken before, so a restored "%" answer was sent on with scale 1. The unit list
+             * is the true source; a scale given as a number or a numeric string is the fallback.
+             */
+            let knownUnit = this.unitValue
+                    ? this.getUnitByValue( this.unitValue )
+                    : null;
+            let givenScale = Number( data.scale );
+
+            if ( knownUnit && typeof knownUnit.scale === "number" ) {
+                this.unitScale = knownUnit.scale;
+            } else if ( data.scale !== "" && data.scale !== null && isFinite( givenScale ) && givenScale > 0 ) {
+                this.unitScale = givenScale;
+            } else {
+                this.unitScale = 1;
+            }
         }
     }
 
