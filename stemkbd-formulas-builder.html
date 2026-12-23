@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>STEMkbd Formulas builder</title>
+<!--
+  STEMkbd Formulas builder (2026-12-22).
+  The teacher sets the keyboard's options and the part's fields; the page writes the code for the part's text:
+  the hidden span with the answer fields, the keyboard's div, the library and a script whose getParam / setParam
+  connect the keyboard (STEMkbd-v2.js) with the Formulas fields through formulasPartC.
+  The preview runs exactly that code in a frame, against fake Formulas fields that stay visible.
+
+  The part's fields, in the order of the span (formulasPartC numbers them from 0):
+    field 0       1 when the student answered; empty before, so Moodle asks for an answer
+    field 1       the unit: 1 = the symbol the question expects (% or °), 2 = the other symbol, -1 = no unit,
+                  any other unit as its text (m, cm^2, km/h) - the question defines those names as variables
+    field 2       the unit's scale (1 for no unit)                                  (fields 1-2 only with units)
+    next fields   the sides of the equation, left to right; -9999 = a side the student did not write
+  Moodle escapes < > and & inside a script, so the generated script has none (the builder checks it).
+-->
+<style>
+  body { font-family: Arial, sans-serif; margin: 0; background: #f4f6f8; color: #222; }
+  header { background: #2b4a6f; color: #fff; padding: 10px 18px; }
+  header h1 { font-size: 20px; margin: 0; }
+  header span { font-size: 13px; opacity: .85; }
+  main { display: flex; gap: 16px; padding: 14px; align-items: flex-start; flex-wrap: wrap; }
+  .col { background: #fff; border: 1px solid #d5dbe1; border-radius: 6px; padding: 12px 14px; }
+  #formCol { width: 420px; }
+  #outCol { flex: 1; min-width: 480px; }
+  fieldset { border: 1px solid #d5dbe1; border-radius: 5px; margin: 0 0 10px; padding: 6px 10px 8px; }
+  legend { font-weight: bold; font-size: 14px; color: #2b4a6f; }
+  label { display: block; font-size: 13px; margin: 5px 0; }
+  label.inline { display: inline-block; margin-right: 12px; }
+  input[type=text], input[type=number], select { font-size: 13px; padding: 2px 4px; }
+  input[type=text].wide { width: 100%; box-sizing: border-box; }
+  .hint { font-size: 12px; color: #666; margin: 2px 0 4px; }
+  h2 { font-size: 16px; margin: 4px 0 8px; color: #2b4a6f; }
+  #preview { width: 100%; height: 430px; border: 1px solid #ccd; border-radius: 4px; background: #fff; }
+  textarea { width: 100%; box-sizing: border-box; height: 330px; font-family: Consolas, monospace; font-size: 12px; direction: ltr; }
+  table.fields { border-collapse: collapse; font-size: 13px; margin: 4px 0 10px; }
+  table.fields td, table.fields th { border: 1px solid #ccd; padding: 3px 8px; text-align: left; }
+  table.fields th { background: #eef2f6; }
+  button { font-size: 13px; padding: 4px 12px; cursor: pointer; }
+  #warn { color: #b00020; font-size: 13px; font-weight: bold; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>STEMkbd Formulas builder</h1>
+  <span>The keyboard (STEMkbd v2) in a Formulas part: set the options, try it, copy the code into the part's text.</span>
+</header>
+<main>
+<div id="formCol" class="col">
+  <fieldset>
+    <legend>The part</legend>
+    <label>Part number <input type="number" id="partNo" min="1" max="20" value="1" style="width:50px"></label>
+    <div class="hint">Used in the ids (part1-{mb}, kbd1-{mb}), so several parts of one question don't clash.</div>
+    <label>Answer type of the part
+      <select id="answerType">
+        <option value="algebraic_formula">algebraic formula</option>
+        <option value="numerical_formula">numerical formula</option>
+        <option value="numeric">numeric</option>
+        <option value="number">number</option>
+      </select></label>
+    <div class="hint">All the answers of the part get this type. "number" and "numeric" cannot hold an expression such as 6/(4+6).</div>
+    <label>First answer of the part {_<input type="number" id="firstField" min="0" max="30" value="0" style="width:40px">}</label>
+    <div class="hint">0 unless the part has other answers before the keyboard's fields.</div>
+    <label>Sides of the equation
+      <select id="maxEquals">
+        <option value="0">1 - an expression, no "="</option>
+        <option value="1">2 - one "=" (calculation = result)</option>
+        <option value="2">3 - two "="</option>
+      </select></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Units</legend>
+    <label><input type="checkbox" id="withUnits"> Units key</label>
+    <div id="unitBox">
+      <div class="hint">Unit groups shown in the panel:</div>
+      <label class="inline"><input type="checkbox" class="cat" value="math"> % and °</label>
+      <label class="inline"><input type="checkbox" class="cat" value="measurements"> length, area, volume</label>
+      <label class="inline"><input type="checkbox" class="cat" value="motion"> time, speed</label>
+      <label class="inline"><input type="checkbox" class="cat" value="mass"> mass</label>
+      <label class="inline"><input type="checkbox" class="cat" value="pressure"> force, pressure</label>
+      <label>The symbol unit the question expects
+        <select id="symbolUnit">
+          <option value="%">%</option>
+          <option value="°">° (degrees)</option>
+          <option value="">none - the question expects a unit such as m, cm^2</option>
+        </select></label>
+      <div class="hint">The unit field: the expected symbol = 1, the other symbol (% / °) = 2, no unit = -1.
+        Any other unit is written as text (m, cm^2, km/h): define its variables in the question (listed under the field table).</div>
+      <label>Units key label: Hebrew <input type="text" id="unitsKeyHe" style="width:90px"> Arabic <input type="text" id="unitsKeyAr" style="width:90px" dir="rtl"></label>
+      <label class="inline"><input type="checkbox" id="showUnitNames"> unit names in the panel</label>
+      <label class="inline"><input type="checkbox" id="showGroupHeadings"> group headings</label>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Keyboard</legend>
+    <label>Language
+      <select id="language">
+        <option value="multi">Hebrew + Arabic (multilang)</option>
+        <option value="he">Hebrew</option>
+        <option value="ar">Arabic</option>
+        <option value="en">English</option>
+      </select></label>
+    <label><input type="checkbox" id="allowAlgebra"> Variables (algebra)</label>
+    <div id="algebraBox">
+      <label>Variables
+        <select id="variableMode">
+          <option value="x">x</option>
+          <option value="xyz">x, y, z</option>
+          <option value="A-Z">A-Z keyboard</option>
+          <option value="list">my list</option>
+        </select>
+        <input type="text" id="variables" placeholder="a, b, t" style="width:130px"></label>
+      <label class="inline"><input type="checkbox" id="allowSubscript"> subscript</label>
+    </div>
+    <label class="inline"><input type="checkbox" id="showPi"> π key</label>
+    <label class="inline"><input type="checkbox" id="power10"> ×10ⁿ key</label>
+    <label class="inline"><input type="checkbox" id="showErrors"> ❗ after an unfinished answer</label>
+    <label>Multiplication sign
+      <select id="mulOp"><option value="\cdot">·</option><option value="\times">×</option></select></label>
+    <label>Width of the answer box <input type="number" id="displayWidth" min="120" max="680" step="10" style="width:70px"> px</label>
+    <label class="inline"><input type="checkbox" id="inline"> inside a line of text</label>
+    <label class="inline"><input type="checkbox" id="showKeyboardButton"> keyboard button (opens and closes the keys)</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Loading</legend>
+    <label>Library <input type="text" id="libraryUrl" class="wide"></label>
+    <label><input type="checkbox" id="loadMathJax"> Load MathJax 3 (as in the questions made so far)</label>
+    <div class="hint">Moodle has its own MathJax. Turn this off only after checking that the answer box shows the formula, not LaTeX text.</div>
+  </fieldset>
+  <div class="row">
+    <button type="button" id="resetBtn">Default settings</button>
+  </div>
+</div>
+
+<div id="outCol" class="col">
+  <h2>Try it</h2>
+  <div class="row">
+    <label class="inline">Preview language
+      <select id="previewLang"><option value="he">Hebrew</option><option value="ar">Arabic</option><option value="en">English</option></select></label>
+    <label class="inline"><input type="checkbox" id="keepAnswer" checked> keep the answer when the settings change (tests reading it back)</label>
+    <label class="inline"><input type="checkbox" id="readOnlyPreview"> as after submit (review)</label>
+    <button type="button" id="reloadBtn">Reload</button>
+  </div>
+  <iframe id="preview" title="preview"></iframe>
+  <div class="hint">The grey boxes are the part's answer fields (hidden in Moodle). The preview uses the local STEMkbd-v2.js.</div>
+
+  <h2>The part's answers</h2>
+  <table class="fields" id="fieldTable"></table>
+  <div class="hint" id="unitVars"></div>
+  <div class="hint">In the part, give one answer per field, in this order. To grade the value whatever unit the student chose, multiply a side by the scale field.</div>
+
+  <h2>Code for the part's text</h2>
+  <div id="warn"></div>
+  <div class="row">
+    <button type="button" id="copyBtn">Copy</button><span id="copyMsg" class="hint"></span>
+  </div>
+  <textarea id="code" readonly spellcheck="false"></textarea>
+  <div class="hint">Paste it with the editor's HTML (source) view. The language is chosen by Moodle's multilang filter.</div>
+</div>
+</main>
+
+<script>
+/* formulasPartC as the user's Moodle has it (js code\formulasPartC.js) - only for the preview frame */
+var FORMULAS_PART_C = [
+"class formulasPartC {",
+"    constructor(partName, partType) { this.name = partName; this.type = partType;",
+"        this.fields = [...document.getElementById(this.name).getElementsByClassName('formulas_' + this.type)]; }",
+"    getValue(id = 0) { return this.fields[id].value; }",
+"    getDefaultValue(id, defVal) { const val = this.fields[id].value; return val == '' ? defVal : val; }",
+"    setValue(id, val) { this.fields[id].value = val; }",
+"    isReadOnly(id = 0) { return this.fields[id].readOnly; }",
+"}"].join("\n");
+
+var CODE_VERSION = 1;
+var STORE_KEY = "stemkbdFormulasBuilder.settings";
+var NONE = "-9999";
+
+/* The defaults reproduce the first question made by hand (2026-12-22): a calculation = result, with % */
+var DEFAULTS = {
+    partNo: 1, answerType: "algebraic_formula", firstField: 0, maxEquals: "1",
+    withUnits: true, cats: ["math", "measurements"], symbolUnit: "%",
+    unitsKeyHe: "יחידות", unitsKeyAr: "وحدات", showUnitNames: true, showGroupHeadings: false,
+    language: "multi", allowAlgebra: false, variableMode: "xyz", variables: "", allowSubscript: false,
+    showPi: true, power10: false, showErrors: false, mulOp: "\\cdot", displayWidth: 450, inline: false,
+    showKeyboardButton: true,
+    libraryUrl: "https://lomdot.education.gov.il/mathhatab/vkeyboard/stemkbd-v2.js", loadMathJax: true
+};
+
+/* The library's own defaults: an option equal to these is left out of the code */
+var LIB = { showPi: true, power10: false, showErrors: false, mulOp: "\\cdot", displayWidth: 300, inline: false,
+    showKeyboardButton: false, allowSubscript: false, showUnitNames: true, showGroupHeadings: false };
+
+var UNIT_SCALE = { "%": 0.01, "°": 1, "mm": 0.001, "cm": 0.01, "m": 1, "km": 1000, "cm^2": 0.0001, "m^2": 1,
+    "km^2": 1000000, "cm^3": 0.000001, "m^3": 1, "L": 0.001, "s": 1, "min": 60, "h": 3600, "m/s": 1,
+    "km/h": 1000 / 3600, "m/s^2": 1, "g": 0.001, "kg": 1, "N": 1, "Pa": 1, "hPa": 100, "kPa": 1000,
+    "N/m^2": 1, "N/cm^2": 10000, "atm": 101325, "mmHg": 133.322, "bar": 100000 };
+var UNIT_CAT = { "%": "math", "°": "math", "mm": "measurements", "cm": "measurements", "m": "measurements",
+    "km": "measurements", "cm^2": "measurements", "m^2": "measurements", "km^2": "measurements",
+    "cm^3": "measurements", "m^3": "measurements", "L": "measurements", "s": "motion", "min": "motion",
+    "h": "motion", "m/s": "motion", "km/h": "motion", "m/s^2": "motion", "g": "mass", "kg": "mass",
+    "N": "pressure", "Pa": "pressure", "hPa": "pressure", "kPa": "pressure", "N/m^2": "pressure",
+    "N/cm^2": "pressure", "atm": "pressure", "mmHg": "pressure", "bar": "pressure" };
+
+var $ = function (id) { return document.getElementById(id); };
+var FIELDS = ["partNo", "answerType", "firstField", "maxEquals", "withUnits", "symbolUnit", "unitsKeyHe", "unitsKeyAr",
+    "showUnitNames", "showGroupHeadings", "language", "allowAlgebra", "variableMode", "variables", "allowSubscript",
+    "showPi", "power10", "showErrors", "mulOp", "displayWidth", "inline", "showKeyboardButton", "libraryUrl", "loadMathJax"];
+
+function readForm() {
+    var s = {};
+    FIELDS.forEach(function (k) {
+        var el = $(k);
+        s[k] = el.type === "checkbox" ? el.checked : el.value;
+    });
+    s.cats = Array.prototype.filter.call(document.querySelectorAll(".cat"), function (c) { return c.checked; })
+        .map(function (c) { return c.value; });
+    s.partNo = Math.max(1, parseInt(s.partNo, 10) || 1);
+    s.firstField = Math.max(0, parseInt(s.firstField, 10) || 0);
+    s.displayWidth = parseInt(s.displayWidth, 10) || 300;
+    return s;
+}
+
+function writeForm(s) {
+    FIELDS.forEach(function (k) {
+        var el = $(k);
+        var v = s[k] === undefined ? DEFAULTS[k] : s[k];
+        if (el.type === "checkbox") el.checked = !!v; else el.value = v;
+    });
+    var cats = s.cats || DEFAULTS.cats;
+    document.querySelectorAll(".cat").forEach(function (c) { c.checked = cats.indexOf(c.value) !== -1; });
+}
+
+/*
+ * The unit field (the user, 2026-12-23): % and ° are saved as codes - the one the question expects is 1, the other 2;
+ * every other unit is saved as its text (m, cm^2, km/h), whose names the question defines as variables; no unit = -1.
+ */
+function symbolList(s) {
+    return s.symbolUnit === "°" ? ["°", "%"] : ["%", "°"];
+}
+
+function unitShown(s, u) {
+    return !s.cats.length ? UNIT_CAT[u] !== "pressure" : s.cats.indexOf(UNIT_CAT[u]) !== -1;
+}
+
+/* the text units the panel shows, and the variable names they use (cm^2 -> cm, km/h -> km, h) */
+function textUnitNames(s) {
+    var names = [];
+    if (!s.withUnits) return names;
+    Object.keys(UNIT_CAT).forEach(function (u) {
+        if (UNIT_CAT[u] === "math" || !unitShown(s, u)) return;
+        u.split(/[\/^0-9]+/).forEach(function (n) { if (n && names.indexOf(n) === -1) names.push(n); });
+    });
+    return names;
+}
+
+/* The part's fields, in span order: [{role, label}] */
+function fieldLayout(s) {
+    var f = [{ role: "answered", label: "1 when the student answered (empty before)" }];
+    if (s.withUnits) {
+        var sym = symbolList(s);
+        f.push({ role: "unit", label: "the unit: 1 = " + sym[0] + ", 2 = " + sym[1] + ", -1 = no unit" +
+            (textUnitNames(s).length ? ", any other unit as its text (m, cm^2)" : "") });
+        f.push({ role: "scale", label: "the unit's scale (1 = no unit)" });
+    }
+    var sides = Number(s.maxEquals) + 1;
+    for (var i = 0; i < sides; i++) {
+        f.push({ role: "side", label: sides === 1 ? "the expression" :
+            "side " + (i + 1) + " of the equation" + (i === sides - 1 ? " (the result)" : "") +
+            ", " + NONE + " when not written" });
+    }
+    return f;
+}
+
+function jsString(v) { return JSON.stringify(v); }
+
+function multilang(he, ar) {
+    return '<span class="multilang" lang="he">' + he + '</span><span class="multilang" lang="ar">' + ar + '</span>';
+}
+
+function buildCode(s) {
+    var n = s.partNo;
+    var spanId = "part" + n + "-{mb}";
+    var hostId = "kbd" + n + "-{mb}";
+    var layout = fieldLayout(s);
+    var sideIdx = [];
+    var unitIdx = -1, scaleIdx = -1;
+    layout.forEach(function (f, i) {
+        if (f.role === "side") sideIdx.push(i);
+        if (f.role === "unit") unitIdx = i;
+        if (f.role === "scale") scaleIdx = i;
+    });
+
+    var placeholders = layout.map(function (f, i) { return "{_" + (s.firstField + i) + "}"; }).join(" ");
+    var L = [];
+    L.push('<span id="' + spanId + '" dir="ltr" style="display:none">' + placeholders + '</span>');
+    L.push('<div id="' + hostId + '"></div>');
+    L.push('<script src="' + s.libraryUrl + '"></' + 'script>');
+    if (s.loadMathJax) L.push('<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></' + 'script>');
+    L.push('<script>');
+    L.push('/* STEMkbd in a Formulas part - made by the STEMkbd Formulas builder, code ' + CODE_VERSION + ' */');
+    L.push('(function () {');
+    L.push('    /*');
+    L.push('     * The fields of the span, counted from 0:');
+    layout.forEach(function (f, i) { L.push('     *   field ' + i + ': ' + f.label); });
+    L.push('     */');
+    L.push('    var NONE = "' + NONE + '";');
+    if (s.withUnits) {
+        L.push('    var SYMBOLS = ' + jsString(symbolList(s)) + ';   /* saved as 1 and 2; any other unit is saved as its text */');
+    }
+    L.push('    var SIDES = ' + jsString(sideIdx) + ';');
+    L.push('    var p = new formulasPartC("' + spanId + '", "' + s.answerType + '");');
+    L.push('');
+    L.push('    function getParam() {');
+    L.push('        var parts = [];');
+    L.push('        SIDES.forEach(function (i) {');
+    L.push('            var e = String(p.getDefaultValue(i, "")).trim();');
+    L.push('            if (["", NONE].indexOf(e) === -1) parts.push(e);');
+    L.push('        });');
+    if (s.withUnits) {
+        L.push('        var u = String(p.getDefaultValue(' + unitIdx + ', "-1")).trim();');
+        L.push('        var unit = isNaN(Number(u)) ? u : (SYMBOLS[Number(u) - 1] || "");');
+        L.push('        return { expression: parts.join("="), unit: unit, scale: p.getDefaultValue(' + scaleIdx + ', "1") };');
+    } else {
+        L.push('        return { expression: parts.join("=") };');
+    }
+    L.push('    }');
+    L.push('');
+    L.push('    function setParam(s, unit, scale) {');
+    L.push('        if (s === "") {');
+    L.push('            p.setValue(0, "");');
+    L.push('            return;');
+    L.push('        }');
+    L.push('        var els = s.split("=");');
+    L.push('        p.setValue(0, 1);');
+    if (s.withUnits) {
+        L.push('        var code = SYMBOLS.indexOf(unit) + 1;');
+        L.push('        p.setValue(' + unitIdx + ', unit ? (code ? code : unit) : -1);');
+        L.push('        p.setValue(' + scaleIdx + ', unit ? scale : 1);');
+    }
+    L.push('        SIDES.forEach(function (f, i) {');
+    L.push('            p.setValue(f, els[i] === undefined ? NONE : els[i]);');
+    L.push('        });');
+    L.push('    }');
+    L.push('');
+    L.push('    new window.MoodleStemKeyboard({');
+    var o = [];
+    o.push('divId: "' + hostId + '"');
+    o.push('getParamFunc: getParam');
+    o.push('setParamFunc: setParam');
+    o.push('readOnly: p.isReadOnly()');
+    if (s.language === "multi") o.push('language: ' + multilang('"he"', '"ar"'));
+    else o.push('language: "' + s.language + '"');
+    if (Number(s.maxEquals) > 0) o.push('maxEquals: ' + Number(s.maxEquals));
+    if (s.allowAlgebra) {
+        o.push('allowAlgebra: true');
+        if (s.variableMode === "list") {
+            var vars = s.variables.split(/[,\s]+/).filter(function (v) { return v !== ""; });
+            o.push('variables: ' + jsString(vars.length ? vars : ["x"]));
+        } else if (s.variableMode !== "x") {
+            o.push('variableMode: "' + s.variableMode + '"');
+        }
+        if (s.allowSubscript) o.push('allowSubscript: true');
+    }
+    if (s.withUnits) {
+        o.push('withUnits: true');
+        if (s.cats.length) o.push('unitCategories: ' + jsString(s.cats));
+        var he = s.unitsKeyHe.trim(), ar = s.unitsKeyAr.trim();
+        if (s.language === "multi" && (he || ar)) o.push('unitsKeyLabel: ' + multilang(jsString(he || ar), jsString(ar || he)));
+        else if (s.language === "he" && he) o.push('unitsKeyLabel: ' + jsString(he));
+        else if (s.language === "ar" && ar) o.push('unitsKeyLabel: ' + jsString(ar));
+        if (s.showUnitNames !== LIB.showUnitNames) o.push('showUnitNames: ' + s.showUnitNames);
+        if (s.showGroupHeadings !== LIB.showGroupHeadings) o.push('showGroupHeadings: ' + s.showGroupHeadings);
+    }
+    if (s.showPi !== LIB.showPi) o.push('showPi: ' + s.showPi);
+    if (s.power10 !== LIB.power10) o.push('power10: ' + s.power10);
+    if (s.showErrors !== LIB.showErrors) o.push('showErrors: ' + s.showErrors);
+    if (s.mulOp !== LIB.mulOp) o.push('MulOp: ' + jsString(s.mulOp));
+    if (s.displayWidth !== LIB.displayWidth) o.push('displayWidth: ' + s.displayWidth);
+    if (s.inline !== LIB.inline) o.push('inline: ' + s.inline);
+    if (s.showKeyboardButton !== LIB.showKeyboardButton) o.push('showKeyboardButton: ' + s.showKeyboardButton);
+    o.forEach(function (line, i) { L.push('        ' + line + (i === o.length - 1 ? '' : ',')); });
+    L.push('    });');
+    L.push('})();');
+    L.push('</' + 'script>');
+    return L.join("\n");
+}
+
+/* Moodle escapes < > & inside an inline script; multilang spans are removed by the filter before the browser runs it */
+function checkCode(code) {
+    var problems = [];
+    var re = /<script>([\s\S]*?)<\/script>/g, m;
+    while ((m = re.exec(code))) {
+        var body = m[1].replace(/<span class="multilang" lang="(he|ar)">[^<]*<\/span>/g, "");
+        if (/[<>&]/.test(body)) problems.push("The script has < > or & - Moodle would break it.");
+    }
+    var count = {};
+    (code.match(/\{_\d+\}/g) || []).forEach(function (p) { count[p] = (count[p] || 0) + 1; });
+    Object.keys(count).forEach(function (p) { if (count[p] > 1) problems.push(p + " appears more than once."); });
+    return problems;
+}
+
+function unitsWarnings(s) {
+    var w = [];
+    if (!s.withUnits) return w;
+    if (s.symbolUnit && !unitShown(s, s.symbolUnit)) w.push('The expected unit ' + s.symbolUnit + ' is not shown: tick "% and °".');
+    if (textUnitNames(s).length && s.answerType !== "algebraic_formula") {
+        w.push('Units such as m or cm^2 are saved as text, which only an "algebraic formula" part can hold.');
+    }
+    return w;
+}
+
+/* ---------- preview ---------- */
+function previewHtml(code, s, values, readOnly) {
+    var lang = $("previewLang").value;
+    var layout = fieldLayout(s);
+    var html = code
+        .replace(/<span class="multilang" lang="(he|ar)">([^<]*)<\/span>/g, function (all, l, text) {
+            var want = lang === "ar" ? "ar" : "he";
+            return l === want ? (lang === "en" && /^"(he|ar)"$/.test(text) ? '"en"' : text) : "";
+        })
+        .replace(/\{mb\}/g, "1")
+        .replace(/\{_(\d+)\}/g, function (all, k) {
+            var i = Number(k) - s.firstField;
+            var v = values && values[i] !== undefined ? values[i] : "";
+            return '<label class="pf"><b>{_' + k + '}</b> field ' + i + '<input class="formulas_' + s.answerType +
+                '" value="' + String(v).replace(/"/g, "&quot;") + '"' + (readOnly ? " readonly" : "") +
+                ' title="' + (layout[i] ? layout[i].label : "") + '"></label>';
+        })
+        .replace(/style="display:none"/, 'class="pfBox"')
+        .replace(/<script src="[^"]*stemkbd-v2\.js[^"]*"><\/script>/i, '<script src="STEMkbd-v2.js"></' + 'script>');
+    if (!/mathjax/i.test(code)) {
+        html = '<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></' + 'script>\n' + html;
+    }
+    var dir = lang === "en" ? "ltr" : "rtl";
+    return '<!DOCTYPE html><html lang="' + lang + '" dir="' + dir + '"><head><meta charset="utf-8">' +
+        '<style>body{font-family:Arial,sans-serif;font-size:15px;margin:10px;}' +
+        '.pfBox{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px;padding:6px;background:#eef1f4;border-radius:4px;}' +
+        '.pf{font-size:11px;color:#555;direction:ltr;}.pf input{display:block;width:110px;font-size:13px;background:#f8f8f8;}' +
+        '.pf input[readonly]{background:#ddd;}</style>' +
+        '<script>' + FORMULAS_PART_C + '\nwindow.pfErrors=[];window.onerror=function(m){window.pfErrors.push(String(m));' +
+        'var d=document.getElementById("pfErr");if(d)d.textContent="Error: "+window.pfErrors.join(" | ");};<\/script></head><body>' +
+        '<div id="pfErr" style="color:#b00020"></div>' +
+        '<p>' + (lang === "ar" ? "السؤال..." : lang === "en" ? "The question..." : "השאלה...") + '</p>' +
+        html + '</body></html>';
+}
+
+var lastLayoutKey = "";
+function currentValues() {
+    try {
+        var doc = $("preview").contentDocument;
+        if (!doc) return null;
+        return Array.prototype.map.call(doc.querySelectorAll(".pf input"), function (i) { return i.value; });
+    } catch (e) { return null; }
+}
+
+function refresh(forcePreview) {
+    var s = readForm();
+    localStorage.setItem(STORE_KEY, JSON.stringify(s));
+    $("unitBox").style.display = s.withUnits ? "" : "none";
+    $("algebraBox").style.display = s.allowAlgebra ? "" : "none";
+    $("variables").style.display = s.variableMode === "list" ? "" : "none";
+
+    var code = buildCode(s);
+    $("code").value = code;
+    var problems = checkCode(code).concat(unitsWarnings(s));
+    $("warn").innerHTML = problems.map(function (p) { return "⚠ " + p; }).join("<br>");
+
+    var layout = fieldLayout(s);
+    var rows = ['<tr><th>Field</th><th>Answer</th><th>Holds</th><th>Now in the preview</th></tr>'];
+    var values = currentValues() || [];
+    layout.forEach(function (f, i) {
+        rows.push('<tr><td>' + i + '</td><td>{_' + (s.firstField + i) + '}</td><td>' + f.label +
+            '</td><td class="nowVal" dir="ltr">' + (values[i] === undefined ? "" : values[i]) + '</td></tr>');
+    });
+    $("fieldTable").innerHTML = rows.join("");
+    var names = textUnitNames(s);
+    $("unitVars").innerHTML = names.length
+        ? "The units the panel shows are saved as text in the unit field. Define these as variables in the question: <b dir=\"ltr\">" +
+          names.join(", ") + "</b>" + (names.indexOf("min") !== -1 ? " (check that the name min doesn't clash with Formulas' function min)." : ".")
+        : "";
+
+    var layoutKey = layout.map(function (f) { return f.role; }).join(",");
+    var keep = $("keepAnswer").checked && layoutKey === lastLayoutKey ? currentValues() : null;
+    lastLayoutKey = layoutKey;
+    $("preview").srcdoc = previewHtml(code, s, keep, $("readOnlyPreview").checked);
+}
+
+/* the "now" column follows the preview's fields */
+setInterval(function () {
+    var v = currentValues();
+    if (!v) return;
+    document.querySelectorAll("#fieldTable .nowVal").forEach(function (td, i) {
+        var t = v[i] === undefined ? "" : v[i];
+        if (td.textContent !== t) td.textContent = t;
+    });
+}, 400);
+
+function init() {
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch (e) { saved = null; }
+    writeForm(saved || DEFAULTS);
+    var timer = null;
+    document.querySelectorAll("#formCol input, #formCol select").forEach(function (el) {
+        el.addEventListener(el.type === "text" || el.type === "number" ? "input" : "change", function () {
+            clearTimeout(timer);
+            timer = setTimeout(refresh, 350);
+        });
+    });
+    $("previewLang").onchange = function () { refresh(); };
+    $("readOnlyPreview").onchange = function () { refresh(); };
+    $("reloadBtn").onclick = function () { refresh(); };
+    $("resetBtn").onclick = function () { writeForm(DEFAULTS); refresh(); };
+    $("copyBtn").onclick = function () {
+        var t = $("code");
+        t.select();
+        var done = function () { $("copyMsg").textContent = "Copied."; setTimeout(function () { $("copyMsg").textContent = ""; }, 2000); };
+        if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(done, function () { document.execCommand("copy"); done(); });
+        else { document.execCommand("copy"); done(); }
+    };
+    refresh();
+}
+init();
+</script>
+</body>
+</html>
