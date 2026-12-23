@@ -7,13 +7,13 @@
   STEMkbd Formulas builder (2026-12-22).
   The teacher sets the keyboard's options and the part's fields; the page writes the code for the part's text:
   the hidden span with the answer fields, the keyboard's div, the library and a script whose getParam / setParam
-  connect the keyboard (STEMkbd-v2.js) with the Formulas fields through formulasPartC.
+  connect the keyboard (STEMkbd-v3.js) with the Formulas fields through formulasPartC.
   The preview runs exactly that code in a frame, against fake Formulas fields that stay visible.
 
   The part's fields, in the order of the span (formulasPartC numbers them from 0):
     field 0       1 when the student answered; empty before, so Moodle asks for an answer
     field 1       the unit: 1 = the symbol the question expects (% or °), 2 = the other symbol, -1 = no unit,
-                  any other unit as its text (m, cm^2, km/h) - the question defines those names as variables
+                  any other unit as its text, names with _u (m_u, cm_u^2, km_u/h_u) - the question defines them as variables
     field 2       the unit's scale (1 for no unit)                                  (fields 1-2 only with units)
     next fields   the sides of the equation, left to right; -9999 = a side the student did not write
   Moodle escapes < > and & inside a script, so the generated script has none (the builder checks it).
@@ -66,12 +66,8 @@
     <div class="hint">All the answers of the part get this type. "number" and "numeric" cannot hold an expression such as 6/(4+6).</div>
     <label>First answer of the part {_<input type="number" id="firstField" min="0" max="30" value="0" style="width:40px">}</label>
     <div class="hint">0 unless the part has other answers before the keyboard's fields.</div>
-    <label>Sides of the equation
-      <select id="maxEquals">
-        <option value="0">1 - an expression, no "="</option>
-        <option value="1">2 - one "=" (calculation = result)</option>
-        <option value="2">3 - two "="</option>
-      </select></label>
+    <label>"=" signs allowed (maxEquals) <input type="number" id="maxEquals" min="0" max="9" value="1" style="width:50px"></label>
+    <div class="hint">0 = an expression; 1 = calculation = result; 3 = S = v·t = 3·20 = 60. Each side gets its own field.</div>
   </fieldset>
 
   <fieldset>
@@ -91,7 +87,7 @@
           <option value="">none - the question expects a unit such as m, cm^2</option>
         </select></label>
       <div class="hint">The unit field: the expected symbol = 1, the other symbol (% / °) = 2, no unit = -1.
-        Any other unit is written as text (m, cm^2, km/h): define its variables in the question (listed under the field table).</div>
+        Any other unit is written as text, each name with _u (m_u, cm_u^2, km_u/h_u): define those variables in the question (listed under the field table).</div>
       <label>Units key label: Hebrew <input type="text" id="unitsKeyHe" style="width:90px"> Arabic <input type="text" id="unitsKeyAr" style="width:90px" dir="rtl"></label>
       <label class="inline"><input type="checkbox" id="showUnitNames"> unit names in the panel</label>
       <label class="inline"><input type="checkbox" id="showGroupHeadings"> group headings</label>
@@ -150,7 +146,7 @@
     <button type="button" id="reloadBtn">Reload</button>
   </div>
   <iframe id="preview" title="preview"></iframe>
-  <div class="hint">The grey boxes are the part's answer fields (hidden in Moodle). The preview uses the local STEMkbd-v2.js.</div>
+  <div class="hint">The grey boxes are the part's answer fields (hidden in Moodle). The preview uses the local STEMkbd-v3.js.</div>
 
   <h2>The part's answers</h2>
   <table class="fields" id="fieldTable"></table>
@@ -179,19 +175,19 @@ var FORMULAS_PART_C = [
 "    isReadOnly(id = 0) { return this.fields[id].readOnly; }",
 "}"].join("\n");
 
-var CODE_VERSION = 1;
+var CODE_VERSION = 2;   /* 2 (2026-12-23): STEMkbd v3 (units with _u), any number of "=" */
 var STORE_KEY = "stemkbdFormulasBuilder.settings";
 var NONE = "-9999";
 
 /* The defaults reproduce the first question made by hand (2026-12-22): a calculation = result, with % */
 var DEFAULTS = {
-    partNo: 1, answerType: "algebraic_formula", firstField: 0, maxEquals: "1",
+    partNo: 1, answerType: "algebraic_formula", firstField: 0, maxEquals: 1,
     withUnits: true, cats: ["math", "measurements"], symbolUnit: "%",
     unitsKeyHe: "יחידות", unitsKeyAr: "وحدات", showUnitNames: true, showGroupHeadings: false,
     language: "multi", allowAlgebra: false, variableMode: "xyz", variables: "", allowSubscript: false,
     showPi: true, power10: false, showErrors: false, mulOp: "\\cdot", displayWidth: 450, inline: false,
     showKeyboardButton: true,
-    libraryUrl: "https://lomdot.education.gov.il/mathhatab/vkeyboard/stemkbd-v2.js", loadMathJax: true
+    libraryUrl: "https://lomdot.education.gov.il/mathhatab/vkeyboard/stemkbd-v3.js", loadMathJax: true
 };
 
 /* The library's own defaults: an option equal to these is left out of the code */
@@ -225,6 +221,7 @@ function readForm() {
     s.partNo = Math.max(1, parseInt(s.partNo, 10) || 1);
     s.firstField = Math.max(0, parseInt(s.firstField, 10) || 0);
     s.displayWidth = parseInt(s.displayWidth, 10) || 300;
+    s.maxEquals = Math.min(9, Math.max(0, parseInt(s.maxEquals, 10) || 0));
     return s;
 }
 
@@ -240,8 +237,10 @@ function writeForm(s) {
 
 /*
  * The unit field (the user, 2026-12-23): % and ° are saved as codes - the one the question expects is 1, the other 2;
- * every other unit is saved as its text (m, cm^2, km/h), whose names the question defines as variables; no unit = -1.
+ * every other unit is saved as its text, each name with the suffix _u (STEMkbd v3: m_u, cm_u^2, km_u/h_u), so the
+ * question defines m_u, cm_u ... as variables without a clash with its functions and variables; no unit = -1.
  */
+var UNIT_SUFFIX = "_u";
 function symbolList(s) {
     return s.symbolUnit === "°" ? ["°", "%"] : ["%", "°"];
 }
@@ -250,13 +249,15 @@ function unitShown(s, u) {
     return !s.cats.length ? UNIT_CAT[u] !== "pressure" : s.cats.indexOf(UNIT_CAT[u]) !== -1;
 }
 
-/* the text units the panel shows, and the variable names they use (cm^2 -> cm, km/h -> km, h) */
+/* the text units the panel shows, and the variable names they use (cm^2 -> cm_u, km/h -> km_u, h_u) */
 function textUnitNames(s) {
     var names = [];
     if (!s.withUnits) return names;
     Object.keys(UNIT_CAT).forEach(function (u) {
         if (UNIT_CAT[u] === "math" || !unitShown(s, u)) return;
-        u.split(/[\/^0-9]+/).forEach(function (n) { if (n && names.indexOf(n) === -1) names.push(n); });
+        u.split(/[\/^0-9]+/).forEach(function (n) {
+            if (n && names.indexOf(n + UNIT_SUFFIX) === -1) names.push(n + UNIT_SUFFIX);
+        });
     });
     return names;
 }
@@ -267,7 +268,7 @@ function fieldLayout(s) {
     if (s.withUnits) {
         var sym = symbolList(s);
         f.push({ role: "unit", label: "the unit: 1 = " + sym[0] + ", 2 = " + sym[1] + ", -1 = no unit" +
-            (textUnitNames(s).length ? ", any other unit as its text (m, cm^2)" : "") });
+            (textUnitNames(s).length ? ", any other unit as its text (m_u, cm_u^2)" : "") });
         f.push({ role: "scale", label: "the unit's scale (1 = no unit)" });
     }
     var sides = Number(s.maxEquals) + 1;
@@ -350,7 +351,7 @@ function buildCode(s) {
     L.push('        });');
     L.push('    }');
     L.push('');
-    L.push('    new window.MoodleStemKeyboard({');
+    L.push('    new window.MoodleStemKeyboard3({');
     var o = [];
     o.push('divId: "' + hostId + '"');
     o.push('getParamFunc: getParam');
@@ -435,7 +436,7 @@ function previewHtml(code, s, values, readOnly) {
                 ' title="' + (layout[i] ? layout[i].label : "") + '"></label>';
         })
         .replace(/style="display:none"/, 'class="pfBox"')
-        .replace(/<script src="[^"]*stemkbd-v2\.js[^"]*"><\/script>/i, '<script src="STEMkbd-v2.js"></' + 'script>');
+        .replace(/<script src="[^"]*stemkbd-v[23]\.js[^"]*"><\/script>/i, '<script src="STEMkbd-v3.js"></' + 'script>');
     if (!/mathjax/i.test(code)) {
         html = '<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></' + 'script>\n' + html;
     }
@@ -484,7 +485,7 @@ function refresh(forcePreview) {
     var names = textUnitNames(s);
     $("unitVars").innerHTML = names.length
         ? "The units the panel shows are saved as text in the unit field. Define these as variables in the question: <b dir=\"ltr\">" +
-          names.join(", ") + "</b>" + (names.indexOf("min") !== -1 ? " (check that the name min doesn't clash with Formulas' function min)." : ".")
+          names.join(", ") + "</b>."
         : "";
 
     var layoutKey = layout.map(function (f) { return f.role; }).join(",");
@@ -506,6 +507,8 @@ setInterval(function () {
 function init() {
     var saved = null;
     try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch (e) { saved = null; }
+    /* settings saved before code 2 point at v2, which the code no longer fits */
+    if (saved && saved.libraryUrl) saved.libraryUrl = saved.libraryUrl.replace(/stemkbd-v2\.js/i, "stemkbd-v3.js");
     writeForm(saved || DEFAULTS);
     var timer = null;
     document.querySelectorAll("#formCol input, #formCol select").forEach(function (el) {
