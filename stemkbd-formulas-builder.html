@@ -504,6 +504,22 @@ setInterval(function () {
     });
 }, 400);
 
+/* the preview frame grows with its content (the keyboard), so it needs no scroll bar */
+setInterval(function () {
+    try {
+        var f = $("preview"), d = f.contentDocument;
+        if (!d || !d.documentElement) return;
+        /* the lowest element (scrollHeight never shrinks below the frame, so it can't be used to shrink back) */
+        var bottom = 0;
+        Array.prototype.forEach.call(d.body.querySelectorAll("*"), function (e) {
+            var r = e.getBoundingClientRect();
+            if (r.height) bottom = Math.max(bottom, r.bottom);
+        });
+        var h = Math.max(430, Math.ceil(bottom + (d.defaultView.scrollY || 0)) + 16);
+        if (Math.abs(f.offsetHeight - h) > 4) f.style.height = h + "px";
+    } catch (e) { }
+}, 300);
+
 function init() {
     var saved = null;
     try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch (e) { saved = null; }
