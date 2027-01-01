@@ -11,7 +11,8 @@
   The preview runs exactly that code in a frame, against fake Formulas fields that stay visible.
 
   The part's fields, in the order of the span (formulasPartC numbers them from 0):
-    field 0       1 when the student answered; empty before, so Moodle asks for an answer
+    field 0       1 when the student answered; 0 for an unfinished expression (2^3+, code 3); empty before, so Moodle asks for an answer
+    (code 3: a power is written as ** in the fields, as Formulas wants it; ^ for the keyboard)
     field 1       the unit: 1 = the symbol the question expects (% or °), 2 = the other symbol, -1 = no unit,
                   any other unit as its text, names with _u (m_u, cm_u^2, km_u/h_u) - the question defines them as variables
     field 2       the unit's scale (1 for no unit)                                  (fields 1-2 only with units)
@@ -150,6 +151,12 @@
 
   <h2>The part's answers</h2>
   <table class="fields" id="fieldTable"></table>
+  <div class="row">
+    <label class="inline">The answer text (from the preview)
+      <input type="text" id="answerText" readonly spellcheck="false" dir="ltr" style="width:360px;font-family:Consolas,monospace"></label>
+    <button type="button" id="copyAnswerBtn">Copy</button><span id="copyAnswerMsg" class="hint"></span>
+  </div>
+  <div class="hint">Answer the question in the preview, then copy this into the part's answer box. All the answers of a part have one type: numbers only [1, 2, 0.5], or - for the type algebraic_formula, or when an answer is an expression, a variable or a unit - all in quotes ["1", "2", "v*t", "km_u"].</div>
   <div class="hint" id="unitVars"></div>
   <div class="hint">In the part, give one answer per field, in this order. To grade the value whatever unit the student chose, multiply a side by the scale field.</div>
 
@@ -175,7 +182,7 @@ var FORMULAS_PART_C = [
 "    isReadOnly(id = 0) { return this.fields[id].readOnly; }",
 "}"].join("\n");
 
-var CODE_VERSION = 2;   /* 2 (2026-12-23): STEMkbd v3 (units with _u), any number of "=" */
+var CODE_VERSION = 3;   /* 2 (2026-12-23): STEMkbd v3 (units with _u), any number of "="; 3 (2027-01-01): ^ written as ** in the fields, 0 for an unfinished expression (v3 3.1.0) */
 var STORE_KEY = "stemkbdFormulasBuilder.settings";
 var NONE = "-9999";
 
@@ -187,7 +194,7 @@ var DEFAULTS = {
     language: "multi", allowAlgebra: false, variableMode: "xyz", variables: "", allowSubscript: false,
     showPi: true, power10: false, showErrors: false, mulOp: "\\cdot", displayWidth: 450, inline: false,
     showKeyboardButton: true,
-    libraryUrl: "https://lomdot.education.gov.il/mathhatab/vkeyboard/stemkbd-v3.js", loadMathJax: true
+    libraryUrl: "https://lomdot.education.gov.il/mathhatab/vkeyboard/stemkbd-v3.js?v=3.1.0", loadMathJax: true
 };
 
 /* The library's own defaults: an option equal to these is left out of the code */
@@ -264,7 +271,7 @@ function textUnitNames(s) {
 
 /* The part's fields, in span order: [{role, label}] */
 function fieldLayout(s) {
-    var f = [{ role: "answered", label: "1 when the student answered (empty before)" }];
+    var f = [{ role: "answered", label: "1 when the student answered, 0 for an unfinished expression (empty before)" }];
     if (s.withUnits) {
         var sym = symbolList(s);
         f.push({ role: "unit", label: "the unit: 1 = " + sym[0] + ", 2 = " + sym[1] + ", -1 = no unit" +
@@ -319,14 +326,18 @@ function buildCode(s) {
     L.push('    var SIDES = ' + jsString(sideIdx) + ';');
     L.push('    var p = new formulasPartC("' + spanId + '", "' + s.answerType + '");');
     L.push('');
+    L.push('    /* the keyboard writes a power as ^, Formulas as ** */');
+    L.push('    function toMoodle(t) { return String(t).split("^").join("**"); }');
+    L.push('    function fromMoodle(t) { return String(t).trim().split("**").join("^"); }');
+    L.push('');
     L.push('    function getParam() {');
     L.push('        var parts = [];');
     L.push('        SIDES.forEach(function (i) {');
-    L.push('            var e = String(p.getDefaultValue(i, "")).trim();');
+    L.push('            var e = fromMoodle(p.getDefaultValue(i, ""));');
     L.push('            if (["", NONE].indexOf(e) === -1) parts.push(e);');
     L.push('        });');
     if (s.withUnits) {
-        L.push('        var u = String(p.getDefaultValue(' + unitIdx + ', "-1")).trim();');
+        L.push('        var u = fromMoodle(p.getDefaultValue(' + unitIdx + ', "-1"));');
         L.push('        var unit = isNaN(Number(u)) ? u : (SYMBOLS[Number(u) - 1] || "");');
         L.push('        return { expression: parts.join("="), unit: unit, scale: p.getDefaultValue(' + scaleIdx + ', "1") };');
     } else {
@@ -334,20 +345,22 @@ function buildCode(s) {
     }
     L.push('    }');
     L.push('');
-    L.push('    function setParam(s, unit, scale) {');
+    L.push('    function setParam(s, unit, scale, incomplete) {');
     L.push('        if (s === "") {');
-    L.push('            p.setValue(0, "");');
+    L.push('            /* unfinished (2^3+): 0 and no sides; nothing written: empty */');
+    L.push('            p.setValue(0, incomplete ? 0 : "");');
+    L.push('            if (incomplete) SIDES.forEach(function (f) { p.setValue(f, NONE); });');
     L.push('            return;');
     L.push('        }');
     L.push('        var els = s.split("=");');
     L.push('        p.setValue(0, 1);');
     if (s.withUnits) {
         L.push('        var code = SYMBOLS.indexOf(unit) + 1;');
-        L.push('        p.setValue(' + unitIdx + ', unit ? (code ? code : unit) : -1);');
+        L.push('        p.setValue(' + unitIdx + ', unit ? (code ? code : toMoodle(unit)) : -1);');
         L.push('        p.setValue(' + scaleIdx + ', unit ? scale : 1);');
     }
     L.push('        SIDES.forEach(function (f, i) {');
-    L.push('            p.setValue(f, els[i] === undefined ? NONE : els[i]);');
+    L.push('            p.setValue(f, els[i] === undefined ? NONE : toMoodle(els[i]));');
     L.push('        });');
     L.push('    }');
     L.push('');
@@ -502,7 +515,21 @@ setInterval(function () {
         var t = v[i] === undefined ? "" : v[i];
         if (td.textContent !== t) td.textContent = t;
     });
+    var a = answerText(v);
+    if ($("answerText").value !== a) $("answerText").value = a;
 }, 400);
+
+/* the part's answer for Formulas. All the answers of a list have one type (before Formulas 6.0 a list could not mix
+   numbers and strings), so: all numbers [1, 2, 0.5], or - when the part's type is algebraic_formula, or any value is an
+   expression, a variable or a unit - all in quotes ["1", "2", "v*t", "km_u"] */
+function answerText(values) {
+    var num = /^-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/;
+    values = values.map(function (v) { return String(v === undefined ? "" : v).trim(); });
+    var quoted = $("answerType").value === "algebraic_formula" || values.some(function (v) { return !num.test(v); });
+    return "[" + values.map(function (v) {
+        return quoted ? '"' + v.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"' : v;
+    }).join(", ") + "]";
+}
 
 /* the preview frame grows with its content (the keyboard), so it needs no scroll bar */
 setInterval(function () {
@@ -525,6 +552,8 @@ function init() {
     try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch (e) { saved = null; }
     /* settings saved before code 2 point at v2, which the code no longer fits */
     if (saved && saved.libraryUrl) saved.libraryUrl = saved.libraryUrl.replace(/stemkbd-v2\.js/i, "stemkbd-v3.js");
+    /* code 3 needs 3.1.0 (the 4th argument of setParam) */
+    if (saved && saved.libraryUrl) saved.libraryUrl = saved.libraryUrl.replace(/stemkbd-v3\.js(\?v=[\d.]*)?$/i, "stemkbd-v3.js?v=3.1.0");
     writeForm(saved || DEFAULTS);
     var timer = null;
     document.querySelectorAll("#formCol input, #formCol select").forEach(function (el) {
@@ -537,13 +566,15 @@ function init() {
     $("readOnlyPreview").onchange = function () { refresh(); };
     $("reloadBtn").onclick = function () { refresh(); };
     $("resetBtn").onclick = function () { writeForm(DEFAULTS); refresh(); };
-    $("copyBtn").onclick = function () {
-        var t = $("code");
+    function copyFrom(boxId, msgId) {
+        var t = $(boxId);
         t.select();
-        var done = function () { $("copyMsg").textContent = "Copied."; setTimeout(function () { $("copyMsg").textContent = ""; }, 2000); };
+        var done = function () { $(msgId).textContent = "Copied."; setTimeout(function () { $(msgId).textContent = ""; }, 2000); };
         if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(done, function () { document.execCommand("copy"); done(); });
         else { document.execCommand("copy"); done(); }
-    };
+    }
+    $("copyBtn").onclick = function () { copyFrom("code", "copyMsg"); };
+    $("copyAnswerBtn").onclick = function () { copyFrom("answerText", "copyAnswerMsg"); };
     refresh();
 }
 init();

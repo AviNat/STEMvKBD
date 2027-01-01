@@ -11,6 +11,9 @@
      window.MoodleStemKeyboard
      window.MoodleStemExpression
 
+   2027-01-01 (fix): a saved 2^3 (a power without brackets, as the x² key writes it) was read back as an incomplete
+   expression, so the answer was reported empty. It is read as a fixed exponent now.
+
    2026-11-06: "/" makes a division structure - the term before it is the numerator, the denominator is a slot that
    takes anything (1+2, brackets, roots) until the right arrow (↱) leaves it. Before, "/" was an operator before one
    item (7/1+2 was 7/1 + 2). The value for Moodle has the same form as before (7/3, 7/(1+2), 2*x/3); answers saved
@@ -970,7 +973,7 @@ AstParser.prototype.parseAtom = function () {
             if (exp) {
                 power = makePower(base);
                 power.exponent = exp;
-                power.fixed = false;
+                power.fixed = true;   /* 2027-01-01: 2^3 (no brackets) is what the x² key writes - a fixed exponent; false made a loaded 2^3 incomplete */
 
                 return power;
             }
@@ -1076,7 +1079,7 @@ AstParser.prototype.parseAtom = function () {
             if (exp) {
                 power = makePower(base);
                 power.exponent = exp;
-                power.fixed = false;
+                power.fixed = true;   /* 2027-01-01: 2^3 (no brackets) is what the x² key writes - a fixed exponent; false made a loaded 2^3 incomplete */
 
                 return power;
             }

@@ -6,12 +6,18 @@
 "use strict";
 
 /* ============================================================
-   Moodle STEM Keyboard 3.0.0 - AST-first editor
+   Moodle STEM Keyboard 3.1.0 - AST-first editor
    Exposes:
      window.MoodleStemKeyboard3      (always - the name the STEMkbd Formulas builder's code uses)
      window.MoodleStemExpression3
      window.MoodleStemKeyboard / window.MoodleStemExpression - only when STEMkbd-v2.js has not set them already, so a
        quiz page with old (v2) and new (v3) questions keeps v2 for the old ones.
+
+   3.1.0 (2027-01-01) - setParamFunc(value, unit, scale, incomplete): the new 4th argument is true when value is ""
+     because the expression is unfinished (2^3+), false when nothing was written. Code that takes 3 arguments works
+     as before.
+     A saved 2^3 (a power without brackets, as the x² key writes it) was read back as an incomplete expression, so
+     the answer was reported empty; it is read as a fixed exponent now (also fixed in v2).
 
    3.0.0 (2026-12-23) - a new file because the unit reported to setParamFunc changed (v2 stays for live questions):
      - unitSuffix (default "_u"): a unit with letters is reported with the suffix after each name - "cm_u^2",
@@ -979,7 +985,7 @@ AstParser.prototype.parseAtom = function () {
             if (exp) {
                 power = makePower(base);
                 power.exponent = exp;
-                power.fixed = false;
+                power.fixed = true;   /* 3.1.0: 2^3 (no brackets) is what the x² key writes - a fixed exponent; false made a loaded 2^3 incomplete */
 
                 return power;
             }
@@ -1085,7 +1091,7 @@ AstParser.prototype.parseAtom = function () {
             if (exp) {
                 power = makePower(base);
                 power.exponent = exp;
-                power.fixed = false;
+                power.fixed = true;   /* 3.1.0: 2^3 (no brackets) is what the x² key writes - a fixed exponent; false made a loaded 2^3 incomplete */
 
                 return power;
             }
@@ -1893,7 +1899,7 @@ function MoodleStemKeyboard(options) {
     this.init();
 }
 
-MoodleStemKeyboard.version = "3.0.0";
+MoodleStemKeyboard.version = "3.1.0";
 window.MoodleStemKeyboard3 = MoodleStemKeyboard;
 
 if (!window.MoodleStemKeyboard) {
@@ -4031,12 +4037,17 @@ MoodleStemKeyboard.prototype.updateMoodleTarget = function () {
     let el;
 
     if (this.setParamFunc) {
+        /* 3.1.0: the 4th argument is true when the value is "" because the expression is unfinished (2^3+),
+           false when nothing was written */
+        let parts = this.ast && this.ast.parts ? this.ast.parts : [];
+        let started = parts.length > 1 || parts.some( function (p) { return p.items && p.items.length > 0; } );
         this.setParamFunc(
             moodleValue,
             this.unitToSaved( this.unitValue || "" ),
             this.unitValue
                 ? this.unitScale
-                : 1
+                : 1,
+            moodleValue === "" && started
         );
     }
 
