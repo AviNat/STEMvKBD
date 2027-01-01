@@ -156,7 +156,7 @@
       <input type="text" id="answerText" readonly spellcheck="false" dir="ltr" style="width:360px;font-family:Consolas,monospace"></label>
     <button type="button" id="copyAnswerBtn">Copy</button><span id="copyAnswerMsg" class="hint"></span>
   </div>
-  <div class="hint">Answer the question in the preview, then copy this into the part's answer box. All the answers of a part have one type: numbers only [1, 2, 0.5], or - for the type algebraic_formula, or when an answer is an expression, a variable or a unit - all in quotes ["1", "2", "v*t", "km_u"].</div>
+  <div class="hint">Answer the question in the preview, then copy this into the part's answer box. A numeric part: no quotes [1, 2, 0.5]; an algebraic formula part: all in quotes ["1", "2", "v*t", "km_u"].</div>
   <div class="hint" id="unitVars"></div>
   <div class="hint">In the part, give one answer per field, in this order. To grade the value whatever unit the student chose, multiply a side by the scale field.</div>
 
@@ -399,7 +399,9 @@ function buildCode(s) {
     if (s.power10 !== LIB.power10) o.push('power10: ' + s.power10);
     if (s.showErrors !== LIB.showErrors) o.push('showErrors: ' + s.showErrors);
     if (s.mulOp !== LIB.mulOp) o.push('MulOp: ' + jsString(s.mulOp));
-    if (s.displayWidth !== LIB.displayWidth) o.push('displayWidth: ' + s.displayWidth);
+    /* always written: inside a line of text the library takes a width only when it is given (else it fits the
+       answer), so leaving out the library's default 300 gave a small box */
+    o.push('displayWidth: ' + s.displayWidth);
     if (s.inline !== LIB.inline) o.push('inline: ' + s.inline);
     if (s.showKeyboardButton !== LIB.showKeyboardButton) o.push('showKeyboardButton: ' + s.showKeyboardButton);
     o.forEach(function (line, i) { L.push('        ' + line + (i === o.length - 1 ? '' : ',')); });
@@ -527,13 +529,11 @@ setInterval(function () {
     if ($("answerText").value !== a) $("answerText").value = a;
 }, 400);
 
-/* the part's answer for Formulas. All the answers of a list have one type (before Formulas 6.0 a list could not mix
-   numbers and strings), so: all numbers [1, 2, 0.5], or - when the part's type is algebraic_formula, or any value is an
-   expression, a variable or a unit - all in quotes ["1", "2", "v*t", "km_u"] */
+/* the part's answer for Formulas: a numeric part (number, numeric, numerical formula) without quotes [1, 2, 0.5];
+   an algebraic formula part all in quotes ["1", "2", "v*t", "km_u"] */
 function answerText(values) {
-    var num = /^-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/;
     values = values.map(function (v) { return String(v === undefined ? "" : v).trim(); });
-    var quoted = $("answerType").value === "algebraic_formula" || values.some(function (v) { return !num.test(v); });
+    var quoted = $("answerType").value === "algebraic_formula";   /* a numeric part: no quotes */
     return "[" + values.map(function (v) {
         return quoted ? '"' + v.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"' : v;
     }).join(", ") + "]";
