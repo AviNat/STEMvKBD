@@ -4260,7 +4260,7 @@ MoodleStemKeyboard.prototype.init = function () {
 
         this.display.style.padding = "8px";
 
-        this.display.style.cursor = "pointer";
+        this.display.style.cursor = this.readOnly ? "default" : "pointer";   /* read-only (review): not clickable */
 
         this.display.style.background = "#fff";
 

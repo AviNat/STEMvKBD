@@ -167,6 +167,7 @@
   </div>
   <textarea id="code" readonly spellcheck="false"></textarea>
   <div class="hint">Paste it with the editor's HTML (source) view. The language is chosen by Moodle's multilang filter.</div>
+  <div class="hint" id="inlineHint"></div>
 </div>
 </main>
 
@@ -182,7 +183,7 @@ var FORMULAS_PART_C = [
 "    isReadOnly(id = 0) { return this.fields[id].readOnly; }",
 "}"].join("\n");
 
-var CODE_VERSION = 3;   /* 2 (2026-12-23): STEMkbd v3 (units with _u), any number of "="; 3 (2027-01-01): ^ written as ** in the fields, 0 for an unfinished expression (v3 3.1.0) */
+var CODE_VERSION = 3;   /* 2 (2026-12-23): STEMkbd v3 (units with _u), any number of "="; 3 (2027-01-01): ^ written as ** in the fields, 0 for an unfinished expression (v3 3.1.0), a span host for inside a line of text */
 var STORE_KEY = "stemkbdFormulasBuilder.settings";
 var NONE = "-9999";
 
@@ -309,7 +310,8 @@ function buildCode(s) {
     var placeholders = layout.map(function (f, i) { return "{_" + (s.firstField + i) + "}"; }).join(" ");
     var L = [];
     L.push('<span id="' + spanId + '" dir="ltr" style="display:none">' + placeholders + '</span>');
-    L.push('<div id="' + hostId + '"></div>');
+    /* inside a line of text: a span, which the editor keeps inside the paragraph (a div would break the line) */
+    L.push(s.inline ? '<span id="' + hostId + '"></span>' : '<div id="' + hostId + '"></div>');
     L.push('<script src="' + s.libraryUrl + '"></' + 'script>');
     if (s.loadMathJax) L.push('<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></' + 'script>');
     L.push('<script>');
@@ -449,6 +451,11 @@ function previewHtml(code, s, values, readOnly) {
                 ' title="' + (layout[i] ? layout[i].label : "") + '"></label>';
         })
         .replace(/style="display:none"/, 'class="pfBox"')
+        /* inline: the box in a sample sentence, as the teacher places it */
+        .replace(/<span id="(kbd\d+-1)"><\/span>/, function (all, id) {
+            return '<p>' + (lang === "ar" ? "الجواب: " : lang === "en" ? "The answer: " : "התשובה: ") + '<span id="' + id + '"></span> ' +
+                (lang === "ar" ? "سم." : lang === "en" ? "cm." : "ס״מ.") + '</p>';
+        })
         .replace(/<script src="[^"]*stemkbd-v[23]\.js[^"]*"><\/script>/i, '<script src="STEMkbd-v3.js"></' + 'script>');
     if (!/mathjax/i.test(code)) {
         html = '<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></' + 'script>\n' + html;
@@ -484,6 +491,7 @@ function refresh(forcePreview) {
 
     var code = buildCode(s);
     $("code").value = code;
+    $("inlineHint").innerHTML = s.inline ? 'Inside a line of text: move the line <b dir="ltr">&lt;span id="kbd' + s.partNo + '-{mb}"&gt;&lt;/span&gt;</b> into your sentence, where the answer box goes (for example <span dir="ltr">x = [here] cm</span>). The other lines can stay after the paragraph.' : "";
     var problems = checkCode(code).concat(unitsWarnings(s));
     $("warn").innerHTML = problems.map(function (p) { return "⚠ " + p; }).join("<br>");
 
